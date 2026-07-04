@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  neo4j:
+    image: neo4j:5.21.0-community
+    container_name: hybrid_rag_neo4j
+    ports:
+      - "7474:7474" 
+      - "7687:7687" 
+    volumes:
+      - neo4j_data:/data
+      - neo4j_logs:/logs
+    environment:
+      - NEO4J_AUTH=neo4j/R5BJqpySG5ANgaVX3ReE3hZnKbtvnm96-mkcn3ogNJM
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: hybrid_rag_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NEO4J_URI=bolt://neo4j:7687  # Internal Docker DNS pointing to the neo4j container
+    env_file:
+      - .env
+    depends_on:
+      neo4j:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: hybrid_rag_frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - BACKEND_API_URL=http://backend:8000  # Tells Streamlit to find the FastAPI container
+    env_file:
+      - .env
+    depends_on:
+      - backend
+
+volumes:
+  neo4j_data:
+  neo4j_logs:
