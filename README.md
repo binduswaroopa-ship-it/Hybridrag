@@ -134,3 +134,82 @@ Frontend Dashboard (Streamlit): http://localhost:8501
 Backend API Documentation (FastAPI Docs): http://localhost:8000/docs
 
 Health Assertion Gateway: http://localhost:8000/health
+
+The Document Ingestion Pipeline (Data Feeding):
+
+[ User Uploads Document (.pdf / .docx / .txt) ]
+                              │
+                              ▼
+                [ LangChain Document Loader ]
+                              │
+                              ▼
+          [ RecursiveCharacterTextSplitter ]
+                              │
+               ┌──────────────┴──────────────┐
+               │                             │
+       (Vector Pipeline)              (Graph Pipeline)
+               │                             │
+               ▼                             ▼
+       [ OpenAI Embeddings ]         [ Information Extraction LLM ]
+               │                             │
+               ▼                             ▼
+       [ FAISS Index DB ]            [ Entity & Relationship Mapping ]
+   (Stores semantic chunks)       (People, Orgs, Concepts, etc.)
+               │                             │
+               ▼                             ▼
+         (Local Save)                 [ Neo4j Graph DB ]
+     (index.faiss / .pkl)         (Nodes & Relational Edges)
+
+
+The Hybrid Retrieval & Chat Execution Pipeline (LangGraph Workflow)
+
+
+[ User Prompt / Query ]
+                                   │
+                                   ▼
+                           [ FastAPI /chat ]
+                                   │
+                                   ▼
+                       [ LangGraph Workflow ]
+                                   │
+               ┌───────────────────┴───────────────────┐
+               ▼                                       ▼
+     [ FAISS Vector Retrieval ]             [ Neo4j Graph Retrieval ]
+    • Embeds the query prompt              • Extracts query entities
+    • Similarity search (Top-K)            • Pulls 1-hop subgraphs / triplets
+    • Returns relevant text chunks         • Returns structural context
+               │                                       │
+               └───────────────────┬───────────────────┘
+                                   │
+                                   ▼
+                        [ Merge Context Node ]
+                     (Stitches text + graph paths)
+                                   │
+                                   ▼
+                          [ Synthesis LLM ]
+                     (Formulates guided prompt)
+                                   │
+                                   ▼
+                         [ Streamlit Chat UI ]
+                     • Final Answer
+                     • Expanded Telemetry (Chunks & Graph paths)
+                     • Source Citations
+
+Structural Docker Network & Container Mapping
+
+┌────────────────────────────────────────────────────────────────────────┐
+│                              DOCKER NETWORK                            │
+│                                                                        │
+│   ┌───────────────────────┐            ┌───────────────────────────┐   │
+│   │   frontend container  │ ──HTTP───> │     backend container     │   │
+│   │  (Streamlit on :8501) │            │     (FastAPI on :8000)    │   │
+│   └───────────────────────┘            └───────────────────────────┘   │
+│               ▲                                      │                 │
+│               │                                   Bolt (:7687)         │
+│          User Browser                                │                 │
+│         (via Localhost)                              ▼                 │
+│               │                        ┌───────────────────────────┐   │
+│               └───────── HTTP (:7474) ─│       neo4j container     │   │
+│                                        │   (Graph Database Engine) │   │
+│                                        └───────────────────────────┘   │
+└────────────────────────────────────────────────────────────────────────┘
